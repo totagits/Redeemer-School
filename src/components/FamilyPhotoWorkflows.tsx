@@ -25,7 +25,7 @@ export const ParentPhotoUploads:React.FC<{studentId:string;studentName:string;cs
  }catch(e){setError(e instanceof Error?e.message:'Could not submit photograph.')}finally{setBusy(false)}};
  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
  <h3 className="font-extrabold text-slate-900">Family photographs · {studentName}</h3>
- <p className="mt-1 text-xs text-slate-600">Upload your own guardian photograph or your linked child's photograph from a phone or computer. School staff must approve it. Pending images do not change official IDs.</p>
+ <p className="mt-1 text-xs text-slate-600">Uploads are disabled in this fictional data demonstration.</p>
  <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-3">
  <label className="text-sm font-semibold">Photograph of<select name="subject" required className={field}><option value="STUDENT">My child (student)</option><option value="GUARDIAN">Myself (parent / guardian)</option></select></label>
  <label className="text-sm font-semibold sm:col-span-2">Photo JPG/PNG up to 3 MB<input className={field} name="photo" type="file" accept="image/jpeg,image/png" capture="user" required/></label>

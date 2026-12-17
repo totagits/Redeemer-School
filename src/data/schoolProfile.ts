@@ -3,9 +3,9 @@
  * configured and stored in the database before the ERP workspace is enabled.
  */
 export const THE_REDEEMER_SCHOOL_INFO = {
-  schoolCode: 'RIA',
-  name: "Redeemer's International Academy",
-  formalName: "Redeemer's International Academy",
+  schoolCode: 'DEMO',
+  name: "TOTAG Demonstration Academy — SAMPLE ONLY",
+  formalName: "TOTAG Demonstration Academy — SAMPLE ONLY",
   motto: 'Academic and Moral Excellence',
   founded: 2022,
   moeEmisCode: 'Not configured',
