@@ -8,6 +8,7 @@ import { createOperationsRouter } from './operations.js';
 import { createPublicAdmissionsRouter } from './publicAdmissions.js';
 import { createPublicContentRouter } from './publicContent.js';
 import { createDigitalStudentIdRouter } from './studentDigitalId.js';
+import { createStudentSafetyRouter } from './studentSafetyRouter.js';
 import { createPortalPhotoRouter } from './portalPhotos.js';
 import { isStrongSessionSecret } from './authCrypto.js';
 import { applyAdmissionsMigrationIfRequested } from './applyAdmissionsMigration.js';
@@ -106,6 +107,8 @@ const authRouter = createAuthRouter({
 app.use('/api/auth', authRouter);
 app.use('/api/operations', createOperationsRouter({ authenticate: authRouter.requireAuth, pool: runtimePool }));
 app.use('/api/student-id', createDigitalStudentIdRouter({ authenticate: authRouter.requireAuth }));
+// Safety module is deliberately opt-in after isolated database and browser acceptance.
+if (process.env.STUDENT_SAFETY_ENABLE === 'true') app.use('/api/student-safety', createStudentSafetyRouter({ authenticate: authRouter.requireAuth }));
 app.use('/api/portal-photos', createPortalPhotoRouter({ authenticate: authRouter.requireAuth }));
 app.use('/api/public/admissions', createPublicAdmissionsRouter({ pool: runtimePool }));
 app.use('/api/school-content', createPublicContentRouter({ pool: runtimePool, authenticate: authRouter.requireAuth }));

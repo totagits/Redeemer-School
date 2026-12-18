@@ -210,3 +210,30 @@ export function createDigitalStudentIdRouter({authenticate}) {
   });
   return router;
 }
+
+/** Internal safety resolver. Call only from authenticated school-scoped routes;
+ * caller must still enforce campus/trip scope and verify physical identity. */
+export async function resolveSafetyCredential(client,schoolId,token,{lock=false}={}) {
+  if(typeof token!=='string'||token.length>160)return null;
+  const m=/^RIA1\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token.trim());
+  if(!m||!uuidPattern.test(m[1])||!process.env.APP_SESSION_SECRET)return null;
+  const first=await client.query('SELECT student_id FROM student_id_credentials WHERE school_id=$1 AND id=$2',[schoolId,m[1]]);
+  if(!first.rowCount)return null;
+  const studentId=first.rows[0].student_id;
+  const student=await client.query(`SELECT s.id,s.school_id,s.campus_id,s.status,s.student_number,
+      s.first_name,s.last_name FROM students s WHERE s.school_id=$1 AND s.id=$2 AND s.status='ACTIVE'
+      AND EXISTS (SELECT 1 FROM class_enrollments e WHERE e.school_id=s.school_id AND e.student_id=s.id AND e.status='ACTIVE')
+      ${lock?'FOR UPDATE OF s':''}`,[schoolId,studentId]);
+  if(!student.rowCount)return null;
+  const cred=await client.query(`SELECT id,student_id FROM student_id_credentials
+      WHERE school_id=$1 AND id=$2 AND student_id=$3 AND revoked_at IS NULL AND expires_at>now()
+      ${lock?'FOR SHARE':''}`,[schoolId,m[1],studentId]);
+  if(!cred.rowCount)return null;
+  const expected=Buffer.from(signature(schoolId,studentId,cred.rows[0].id));
+  const received=Buffer.from(m[2]);
+  if(expected.length!==received.length||!timingSafeEqual(expected,received))return null;
+  const card=await profile(client,schoolId,studentId);
+  if(!card?.photoAvailable || card.status!=='ACTIVE')return null;
+  return {...student.rows[0],photoAvailable:true};
+}
+export { sendPhoto as sendSafetyStudentPhoto };

@@ -1,5 +1,5 @@
 # TOTAG EduERP Student Safety & Guardian Connect — SC-01
-Status: foundation only, isolated feature branch. Do not merge, migrate, or deploy
+Status: SC-02/03/04/05 integration draft, isolated feature branch. Do not merge, migrate, or deploy
 until database-backed authorization, camera/browser integration, and safeguarding
 acceptance gates are complete. Public demo and production are unchanged.
 
@@ -23,6 +23,24 @@ acceptance gates are complete. Public demo and production are unchanged.
 - Standalone rear-camera scanner, bundled QR decoder fallback, manual signed
   token entry, and camera shutdown. It is not a standalone access-control system.
   No footage is retained or sent from the scanner.
+
+## Integration draft added
+- Migration 104: dedicated roles, trip assignments, guardian verification controls,
+  immutable supervision event log with per-student version and request deduplication,
+  handover/approval evidence, and unsent notification outbox, all with forced RLS.
+- Opt-in /api/student-safety API and mobile staff / guardian history workspaces.
+  Existing signed credential is reverified in each request, campus scope is required;
+  bus staff must be assigned to active trip and child. Physical photo comparison is
+  explicitly attested, and release requires active pickup authorization and adult
+  identity attestation. Every campus departure conservatively needs distinct manager
+  approval in this startup version; handoff references expire and are single-use via
+  event uniqueness constraints. SMS is only queued for review, not sent.
+- Account campus assignments, trip rosters and guardian controls must be provisioned
+  by authorized school administrators in staging before these workflows can be used.
+  Self-service configuration, phone verification, SMS dispatch/receipts, offline
+  reconciliation, and real-device and API integration acceptance are outstanding.
+- API is mounted only when STUDENT_SAFETY_ENABLE=true. Do not enable on production.
+  Keep this setting absent from production and public demo until verified.
 
 ## Required before any live operation (SC-02–07)
 1. Create tenant-scoped migrations, immutable supervision event log, per-student
