@@ -12,6 +12,8 @@ import { createOperationsRouter } from './operations.js';
 import { createPublicAdmissionsRouter } from './publicAdmissions.js';
 import { createPublicContentRouter } from './publicContent.js';
 import { createDigitalStudentIdRouter } from './studentDigitalId.js';
+import { startSafetyTextbeeWorker } from './studentSafetyTextbeeWorker.js';
+import { createStudentSafetyRouter } from './studentSafetyRouter.js';
 import { createPortalPhotoRouter } from './portalPhotos.js';
 import { isStrongSessionSecret } from './authCrypto.js';
 import { applyAdmissionsMigrationIfRequested } from './applyAdmissionsMigration.js';
@@ -121,6 +123,8 @@ const authRouter = createAuthRouter({
 app.use('/api/auth', authRouter);
 app.use('/api/operations', createOperationsRouter({ authenticate: authRouter.requireAuth, pool: runtimePool }));
 app.use('/api/student-id', createDigitalStudentIdRouter({ authenticate: authRouter.requireAuth }));
+// Safety module is deliberately opt-in after isolated acceptance.
+if (process.env.STUDENT_SAFETY_ENABLE === 'true') app.use('/api/student-safety', createStudentSafetyRouter({ authenticate: authRouter.requireAuth }));
 app.use('/api/portal-photos', createPortalPhotoRouter({ authenticate: authRouter.requireAuth }));
 app.use('/api/public/website-requests',createPublicWebsiteRequestsRouter({pool:runtimePool,publicUrl:process.env.APP_PUBLIC_URL}));
 app.use('/api/public/admissions', createPublicAdmissionsRouter({ pool: runtimePool }));
@@ -150,6 +154,8 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(distDir, 'index.html'));
 });
 
+// Disabled unless both safety and SMS flags are explicitly enabled.
+const stopSafetyTextbeeWorker = startSafetyTextbeeWorker({pool:runtimePool});
 const server = app.listen(port, '0.0.0.0', () => {
   console.log(`Redeemer School ERP server listening on port ${port}`);
 });
@@ -160,6 +166,7 @@ const stopExamTimeoutWorker=startExamTimeoutWorker({pool:runtimePool,
 async function shutdown(signal) {
   stopExamTimeoutWorker();
   console.log(`${signal} received; closing server and database pool.`);
+  stopSafetyTextbeeWorker();
   server.close(async () => {
     await Promise.all([runtimePool?.end()].filter(Boolean));
     process.exit(0);
