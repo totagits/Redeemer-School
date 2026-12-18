@@ -165,7 +165,7 @@ export function createStudentSafetyRouter({authenticate}){
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
     [ev.schoolId,ev.studentId,ev.campusId,ev.actorId,b.requestId,fp,ev.action,ev.priorState,ev.state,ev.version,new Date(ev.recordedAt),ev.tripId,ev.guardianId,ev.handoffId,ev.departureApprovalId]);
    await queueNotifications(c,a,s,q.rows[0].id);
-   await end(req,res,201,{event:publicEvent(q.rows[0]),notificationStatus:'QUEUED_FOR_REVIEW_IF_ELIGIBLE'});
+   await end(req,res,201,{event:publicEvent(q.rows[0]),notificationStatus:'QUEUED_IF_ELIGIBLE_DELIVERY_NOT_CONFIRMED'});
  }));
  router.get('/family-history',(req,res)=>run(req,res,async(a,c)=>{
    if(!a.roles.includes('PARENT')||!a.permissions.includes('guardian.portal.read'))throw fail(403,'Linked guardian account required.');

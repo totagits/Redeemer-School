@@ -8,6 +8,7 @@ import { createOperationsRouter } from './operations.js';
 import { createPublicAdmissionsRouter } from './publicAdmissions.js';
 import { createPublicContentRouter } from './publicContent.js';
 import { createDigitalStudentIdRouter } from './studentDigitalId.js';
+import { startSafetyTextbeeWorker } from './studentSafetyTextbeeWorker.js';
 import { createStudentSafetyRouter } from './studentSafetyRouter.js';
 import { createPortalPhotoRouter } from './portalPhotos.js';
 import { isStrongSessionSecret } from './authCrypto.js';
@@ -135,12 +136,15 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(distDir, 'index.html'));
 });
 
+// Disabled unless both safety and SMS live flags are explicitly enabled.
+const stopSafetyTextbeeWorker = startSafetyTextbeeWorker({pool:runtimePool});
 const server = app.listen(port, '0.0.0.0', () => {
   console.log(`Redeemer School ERP server listening on port ${port}`);
 });
 
 async function shutdown(signal) {
   console.log(`${signal} received; closing server and database pool.`);
+  stopSafetyTextbeeWorker();
   server.close(async () => {
     await Promise.all([runtimePool?.end()].filter(Boolean));
     process.exit(0);

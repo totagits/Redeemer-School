@@ -93,3 +93,22 @@ acceptance gates are complete. Public demo and production are unchanged.
 The pure policy tests do not prove actual database security, camera support or
 notification delivery. Until SC-02–07 are completed, the module is not a
 production student supervision system and must not be promoted as deployed.
+
+## TextBee safety SMS integration
+Migration 105 adds dispatch claims, bounded retries and delivery metadata. SMS is
+disabled unless both STUDENT_SAFETY_ENABLE=true and STUDENT_SAFETY_SMS_LIVE=true
+are explicitly enabled. Configure STUDENT_SAFETY_SMS_SCHOOL_ID with the one
+approved school UUID and TEXTBEE_API_KEY / TEXTBEE_DEVICE_ID as protected server
+environment variables; never in Vite variables, source, demo, logs, or screenshots.
+Device ID must be the explicitly approved school gateway phone. The worker uses
+the existing runtime database role, checks tenant and consent at dispatch,
+respects quiet hours, expires stale safety notices, uses provider idempotency
+and a payload fingerprint, and separately tracks acceptance, carrier-sent and
+confirmed delivery. It does not transmit student names or route information.
+Provider requests use a fixed HTTPS origin. No live provider is required for CI.
+Only activate the live flag in an isolated staging database with synthetic
+learners and an explicitly authorized adult test number; verify actual receipt
+and provider status before approving production contacts. Never copy production
+student data or gateway credentials into public demo or repository.
+Reference: https://textbee.dev/docs/sending-sms/sending-sms and
+https://textbee.dev/docs/sending-sms/delivery-status .

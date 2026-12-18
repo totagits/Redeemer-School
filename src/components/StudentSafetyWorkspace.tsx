@@ -80,7 +80,7 @@ export function StudentSafetyWorkspace({csrfToken,roles,permissions}:{csrfToken:
        setNotice('Handover confirmation reference: '+r.handoff.id+' — expires in 5 minutes. Provide this to the receiving officer.');
      }else{
        const r=await api('events',csrfToken,{...body,requestId:requestId.current,guardianId:release?guardian:null,guardianIdentityMatched:release&&guardianMatch,approvalId:needsApproval?approval.trim():null,handoffId:needsHandoff?handoff.trim():null});
-       setNotice('Recorded: '+(labels[r.event.action]||r.event.action)+'. Eligible guardian notifications are queued for review; no SMS has been sent.');
+       setNotice('Recorded: '+(labels[r.event.action]||r.event.action)+'. Eligible guardian notifications are queued; SMS delivery is not yet confirmed.');
      }
      clearScan();
    }catch(e){setError(e instanceof Error?e.message:'Unable to record event. Scan again if the state changed.');}finally{setBusy(false);}
