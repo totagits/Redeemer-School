@@ -18,6 +18,32 @@ function actor(req) {
 }
 function scanner(a) {return a.campusId&&a.permissions.includes('safety.scan')&&a.roles.some(r=>staffRoles.includes(r))&&!a.roles.some(r=>['PARENT','STUDENT'].includes(r));}
 function manager(a) {return a.campusId&&a.permissions.includes('safety.manage')&&a.roles.some(r=>['SCHOOL_ADMIN','CAMPUS_ADMIN','PRINCIPAL'].includes(r))&&!a.roles.some(r=>['PARENT','STUDENT'].includes(r));}
+
+/** Read-only oversight is distinct from campus-bound scanning and approvals. */
+export function supervisionScope(a) {
+ if(!a.schoolId||!a.permissions.includes('safety.manage')||a.roles.some(r=>['PARENT','STUDENT'].includes(r)))return null;
+ if(a.roles.includes('SCHOOL_ADMIN'))return {campusId:null};
+ if(a.campusId&&a.roles.some(r=>['CAMPUS_ADMIN','PRINCIPAL'].includes(r)))return {campusId:a.campusId};
+ return null;
+}
+export async function supervisionRoster(c,a) {
+ const scope=supervisionScope(a);
+ if(!scope)throw fail(403,'Student supervision oversight role required.');
+ const q=await c.query(`SELECT s.id AS student_id,s.student_number,s.first_name,s.last_name,
+  campus.name AS campus_name,COALESCE(e.state,'UNKNOWN') AS state,e.action,e.recorded_at
+  FROM students s
+  LEFT JOIN campuses campus ON campus.school_id=s.school_id AND campus.id=s.campus_id
+  LEFT JOIN LATERAL (
+    SELECT state,action,recorded_at,campus_id FROM safety_events
+    WHERE school_id=s.school_id AND student_id=s.id ORDER BY version DESC LIMIT 1
+  ) e ON true
+  WHERE s.school_id=$1
+    AND ($2::uuid IS NULL OR (s.campus_id=$2 AND (e.campus_id IS NULL OR e.campus_id=$2)))
+    AND (s.status='ACTIVE' OR e.state IN ('CAMPUS','BUS_INBOUND','BUS_OUTBOUND'))
+  ORDER BY s.last_name,s.first_name,s.student_number`,[a.schoolId,scope.campusId]);
+ return q.rows;
+}
+
 function version(v){if(!Number.isSafeInteger(v)||v<0||v>2147483646)throw fail(400,'Invalid supervision version.');return v;}
 function id(v){if(typeof v!=='string'||!uuid.test(v))throw fail(400,'Invalid reference.');return v.toLowerCase();}
 function optionalId(v){return v==null||v===''?null:id(v);}
@@ -92,8 +118,12 @@ export function createStudentSafetyRouter({authenticate}){
  router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
  router.use(authenticate);
  router.get('/status',(req,res)=>run(req,res,async(a)=>{
-   if(!scanner(a)&&!manager(a)&&!(a.roles.includes('PARENT')&&a.permissions.includes('guardian.portal.read')))throw fail(403,'Safety workspace unavailable.');
-   await end(req,res,200,{enabled:true,scanner:Boolean(scanner(a)),manager:Boolean(manager(a)),family:a.roles.includes('PARENT')});
+   if(!scanner(a)&&!manager(a)&&!supervisionScope(a)&&!(a.roles.includes('PARENT')&&a.permissions.includes('guardian.portal.read')))throw fail(403,'Safety workspace unavailable.');
+   await end(req,res,200,{enabled:true,scanner:Boolean(scanner(a)),manager:Boolean(manager(a)),supervision:Boolean(supervisionScope(a)),family:a.roles.includes('PARENT')});
+ }));
+ router.get('/supervision',(req,res)=>run(req,res,async(a,c)=>{
+   const students=await supervisionRoster(c,a);
+   await end(req,res,200,{students,updatedAt:new Date().toISOString()});
  }));
  router.get('/trips',(req,res)=>run(req,res,async(a,c)=>{
    if(!scanner(a))throw fail(403,'Safety scanning role required.');
