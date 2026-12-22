@@ -2,6 +2,7 @@ import {SCHOOL_LOGO_URL,SCHOOL_LOGO_ALT,INSTITUTION,IS_CONFIGURED_INSTITUTION,SC
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Download, IdCard, LoaderCircle, ShieldCheck, XCircle } from 'lucide-react';
 import { qrcodegen } from '../logic/qrcodegen.ts';
+import {buildStudentIdPrintHtml, type StudentIdPrintMode} from '../logic/studentIdPrint.ts';
 
 type Card = {
   studentId: string;
@@ -88,16 +89,20 @@ export const DigitalStudentId: React.FC<{ studentId?: string; csrfToken?: string
 
   // Print in a standalone document so the ERP sidebar and tall page layout cannot
   // add blank pages or shrink the credential. Keep the QR's complete quiet zone.
-  const printCard=async()=>{
-    if(!card || card.status!=='ACTIVE' || !card.qrPayload)return;
+  const printCard=async(mode:StudentIdPrintMode)=>{
+    if(!card || card.status!=='ACTIVE' || !card.qrPayload || (mode==='CR80'&&!staffMode))return;
+    if(!card.photoAvailable){setError('An approved student photograph is required for printing.');return;}
     const printWindow=window.open('','_blank','width=850,height=650');
     if(!printWindow){setError('Allow pop-ups for this school site to print the ID card.');return;}
-    const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]||char));
     try{
+      const fresh=await fetch(endpoint,{credentials:'same-origin',cache:'no-store'});
+      const result=await fresh.json();
+      if(!fresh.ok||result.card?.status!=='ACTIVE'||result.card?.qrPayload!==card.qrPayload||!result.card?.photoAvailable)throw new Error('Credential or photo changed. Refresh the student ID before printing.');
+      const printData=result.card as Card;
       const qr=qrcodegen.QrCode.encodeText(card.qrPayload,qrcodegen.QrCode.Ecc.MEDIUM);
       let modules='';
       for(let y=0;y<qr.size;y++)for(let x=0;x<qr.size;x++)if(qr.getModule(x,y))modules+=`<rect x="${x}" y="${y}" width="1" height="1"/>`;
-      const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ${qr.size+8} ${qr.size+8}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"><rect x="-4" y="-4" width="${qr.size+8}" height="${qr.size+8}" fill="white"/><g fill="#0f172a">${modules}</g></svg>`;
+      const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ${qr.size+8} ${qr.size+8}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"><rect x="-4" y="-4" width="${qr.size+8}" height="${qr.size+8}" fill="white"/><g fill="#000000">${modules}</g></svg>`;
       let photo='';
       if(card.photoAvailable){
         const response=await fetch(photoEndpoint,{credentials:'same-origin',cache:'no-store'});
@@ -105,41 +110,14 @@ export const DigitalStudentId: React.FC<{ studentId?: string; csrfToken?: string
         const blob=await response.blob();
         photo=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Unable to prepare the photograph.'));reader.readAsDataURL(blob);});
       }
-      const name=escapeHtml(card.fullName),school=escapeHtml(card.schoolName);
-      const schoolLogo=escapeHtml(new URL(SCHOOL_LOGO_URL,window.location.origin).toString());
-      const studentNumber=escapeHtml(card.studentNumber),studentClass=escapeHtml(card.className||'Not assigned');
-      const year=escapeHtml(card.academicYear||'Not assigned');
-      const issued=card.issuedAt?new Date(card.issuedAt).toLocaleDateString():'—';
-      const expires=card.expiresAt?new Date(card.expiresAt).toLocaleDateString():'—';
-      const html=`<!doctype html><html><head><meta charset="utf-8"><title>Digital Student ID - ${name}</title>
-<style>
-@page { size: A4 portrait; margin: 12mm; }
-* { box-sizing: border-box; }
-html,body { margin:0; padding:0; background:white; font-family:Arial,Helvetica,sans-serif; }
-.card { width:85.6mm; height:54mm; overflow:hidden; border:0.35mm solid #1e3a8a; border-radius:2mm; break-inside:avoid; page-break-inside:avoid; color:#111827; background:white; }
-.heading {height:10mm; display:flex; align-items:center; gap:2mm; background:#172554; color:white; padding:1.5mm 3mm; print-color-adjust:exact; -webkit-print-color-adjust:exact;}
-.logo {width:7mm;height:7mm;object-fit:contain;flex:none;background:white;border-radius:50%;padding:.4mm;}
-.heading-copy {min-width:0;flex:1;}
-.school {font-size:10pt;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.caption {font-size:5.5pt;letter-spacing:.7px;margin-top:1mm;}
-.middle {height:37mm;display:flex;align-items:center;gap:2mm;padding:2mm 3mm;}
-.photo {width:17mm;height:25mm;border:0.2mm solid #cbd5e1;border-radius:1mm;object-fit:cover;flex:none;}
-.empty-photo {display:flex;align-items:center;justify-content:center;text-align:center;font-size:6pt;color:#64748b;background:#f1f5f9;}
-.details {min-width:0;flex:1;align-self:center; font-size:6.5pt;line-height:1.4;overflow:hidden;}
-.name {font-size:9pt;font-weight:800;margin-bottom:1.5mm;overflow-wrap:anywhere;}
-.details div {overflow-wrap:anywhere;}
-.status {font-weight:800;color:#1e40af;}
-.qr {width:23mm;min-width:23mm;text-align:center;margin-left:auto;}
-.qr svg {display:block;width:22mm;height:22mm;background:white;}
-.scan {font-size:4.5pt;font-weight:800;letter-spacing:.3px;margin-top:.5mm;}
-.foot {height:7mm;border-top:.2mm solid #cbd5e1;background:#f8fafc;padding:2mm 3mm;display:flex;justify-content:space-between;font-size:5.5pt;print-color-adjust:exact;-webkit-print-color-adjust:exact;}
-@media screen {body{padding:20px;background:#f1f5f9;} .card{box-shadow:0 2px 9px #94a3b8;}}
-</style></head><body><article class="card"><div class="heading"><img class="logo" src="${schoolLogo}" alt=""><div class="heading-copy"><div class="school">${school}</div><div class="caption">OFFICIAL DIGITAL STUDENT ID</div></div></div>
-<div class="middle">${photo?`<img class="photo" src="${photo}" alt="Student photograph">`:'<div class="photo empty-photo">No photo</div>'}
-<div class="details"><div class="name">${name}</div><div>ID: <b>${studentNumber}</b></div><div>Class: ${studentClass}</div><div>Year: ${year}</div><div class="status">ACTIVE</div></div>
-<div class="qr">${svg}<div class="scan">SCAN TO VERIFY</div></div></div>
-<div class="foot"><span>Issued: ${escapeHtml(issued)}</span><span>Valid until: ${escapeHtml(expires)}</span></div></article>
-<script>window.addEventListener('load',()=>{setTimeout(()=>window.print(),250);});<\/script></body></html>`;
+      const schoolLogo=new URL(SCHOOL_LOGO_URL,window.location.origin).toString();
+      const html=buildStudentIdPrintHtml({
+        school:printData.schoolName,name:printData.fullName,studentNumber:printData.studentNumber,
+        studentClass:printData.className||'Not assigned',year:printData.academicYear||'Not assigned',
+        issued:printData.issuedAt?new Date(printData.issuedAt).toLocaleDateString('en-LR'):'—',
+        expires:printData.expiresAt?new Date(printData.expiresAt).toLocaleDateString('en-LR'):'—',
+        logoUrl:schoolLogo,photoDataUrl:photo,primaryColor:INSTITUTION.primaryColor,accentColor:INSTITUTION.accentColor
+      },mode,svg,qr.size);
       printWindow.document.open();printWindow.document.write(html);printWindow.document.close();
     }catch(cause){printWindow.close();setError(cause instanceof Error?cause.message:'Could not prepare printable ID.');}
   };
@@ -183,7 +161,8 @@ html,body { margin:0; padding:0; background:white; font-family:Arial,Helvetica,s
         </footer>
       </div>
       {card.status==='ACTIVE'&&card.qrPayload&&<div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={()=>void printCard()} className={primaryButton}><Download className="h-4 w-4"/> Print / Save as PDF</button>
+        <button type="button" onClick={()=>void printCard('A4')} className={primaryButton}><Download className="h-4 w-4"/> A4 / Save as PDF</button>
+        {staffMode&&<button type="button" onClick={()=>void printCard('CR80')} className={primaryButton}><IdCard className="h-4 w-4"/> Print PVC card (CR80)</button>}
         <span className="flex items-center gap-1 text-xs text-emerald-700"><ShieldCheck className="h-4 w-4"/> Signed, revocable verification QR</span>
       </div>}
       {card.status!=='ACTIVE'&&<p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><XCircle className="mr-1 inline h-4 w-4"/> This ID is not active. Contact an authorized school registrar.</p>}
@@ -284,3 +263,4 @@ export const DigitalStudentIdVerifier: React.FC<{csrfToken:string}> = ({csrfToke
     {result&&<p role="status" className={`mt-3 rounded-lg p-3 text-sm ${result.valid?'bg-emerald-50 text-emerald-900':'bg-red-50 text-red-900'}`}>{result.valid?`Valid school ID: ${result.student?.name} · ${result.student?.studentNumber} · ${result.student?.className||'Class not assigned'}. Check service eligibility separately.`:'ID invalid, expired or revoked. Do not treat this scan as valid identification.'}</p>}
   </details>;
 };
+
