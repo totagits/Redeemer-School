@@ -1,4 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
+import {ShieldCheck, School, Bus, BusFront, Users, CircleAlert} from 'lucide-react';
 import {StudentSafetyQrScanner} from './StudentSafetyQrScanner.tsx';
 
 type Trip={id:string;label:string;direction:string};
@@ -110,6 +111,14 @@ export function StudentSafetyWorkspace({csrfToken,roles,permissions}:{csrfToken:
 
 type SupervisionRow={student_id:string;student_number:string;first_name:string;last_name:string;campus_name:string|null;state:string;action:string|null;recorded_at:string|null};
 const oversightStates=['CAMPUS','BUS_INBOUND','BUS_OUTBOUND','GUARDIAN','UNKNOWN'];
+const supervisionCardVisuals:Record<string,{Icon:typeof ShieldCheck;badge:string;description:string;title:string}>={
+ SUPERVISED:{Icon:ShieldCheck,badge:'bg-emerald-100 text-emerald-700',description:'Students in recorded school custody',title:'Under school supervision'},
+ CAMPUS:{Icon:School,badge:'bg-emerald-100 text-emerald-700',description:'Verified campus arrivals',title:'On campus'},
+ BUS_INBOUND:{Icon:Bus,badge:'bg-blue-100 text-blue-700',description:'Students in inbound transport',title:'Inbound school bus'},
+ BUS_OUTBOUND:{Icon:BusFront,badge:'bg-blue-100 text-blue-700',description:'Students in outbound transport',title:'Outbound school bus'},
+ GUARDIAN:{Icon:Users,badge:'bg-emerald-100 text-emerald-700',description:'Verified guardian handovers',title:'Released to guardians'},
+ UNKNOWN:{Icon:CircleAlert,badge:'bg-amber-100 text-amber-700',description:'No recorded safety event',title:'No verified scan'},
+};
 const supervised=(r:SupervisionRow)=>['CAMPUS','BUS_INBOUND','BUS_OUTBOUND'].includes(r.state);
 export function StudentSupervisionDashboard(){
  const [rows,setRows]=useState<SupervisionRow[]|null>(null),[updated,setUpdated]=useState(''),[error,setError]=useState(''),[filter,setFilter]=useState('ALL'),[search,setSearch]=useState(''),[refreshKey,setRefreshKey]=useState(0);
@@ -131,7 +140,7 @@ export function StudentSupervisionDashboard(){
  return <section className="space-y-5">
   <div className="rounded-2xl bg-slate-950 p-5 text-white"><p className="text-xs font-bold tracking-widest text-blue-200">STUDENT SAFETY &amp; GUARDIAN CONNECT</p><h2 className="mt-2 text-2xl font-bold">Student supervision dashboard</h2><p className="mt-2 text-sm text-slate-200">Monitor the latest verified QR ID event for each student. Recorded custody status is not GPS tracking or proof of current physical presence.</p></div>
   {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">{error} No current counts are available.</p>}
-  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map(card=><button type="button" key={card.key} onClick={()=>setFilter(card.key)} aria-pressed={filter===card.key} className={'rounded-xl border bg-white p-4 text-left '+(filter===card.key?'border-blue-700 ring-2 ring-blue-200':'border-slate-200')}><p className="text-sm text-slate-600">{card.label}</p><p className="mt-1 text-3xl font-bold text-slate-950">{card.total??'—'}</p></button>)}</div>
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map(card=>{const {Icon,badge,description,title}=supervisionCardVisuals[card.key];return <button type="button" key={card.key} onClick={()=>setFilter(card.key)} aria-pressed={filter===card.key} className={'rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-600 '+(filter===card.key?'border-blue-700 ring-2 ring-blue-200':'border-slate-200')}><div className="mb-3 flex items-center justify-between gap-3"><span className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl '+badge}><Icon aria-hidden="true" className="h-6 w-6" strokeWidth={2}/></span><span className="text-3xl font-bold tabular-nums text-slate-950">{card.total??'—'}</span></div><p className="font-bold text-slate-950">{title}</p><p className="mt-1 text-xs leading-relaxed text-slate-600">{description}</p></button>;})}</div>
   <div className="space-y-4 rounded-2xl border bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Student roster</h3><p className="text-xs text-slate-600">{updated?'Last refreshed: '+timestamp(updated):'Awaiting verified data'} · refreshes every 30 seconds</p></div><button type="button" className="rounded-lg border px-4 py-2 text-sm font-semibold" onClick={()=>setRefreshKey(k=>k+1)}>Refresh supervision</button></div>
    <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Search students<input className={field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, ID or campus"/></label><label className="text-sm font-semibold">Supervision status<select className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="ALL">All students</option><option value="SUPERVISED">Under school supervision</option>{oversightStates.map(state=><option key={state} value={state}>{labels[state]}</option>)}</select></label></div>
