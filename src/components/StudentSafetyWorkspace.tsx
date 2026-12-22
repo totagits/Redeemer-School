@@ -107,3 +107,36 @@ export function StudentSafetyWorkspace({csrfToken,roles,permissions}:{csrfToken:
    </div>}
  </section>;
 }
+
+type SupervisionRow={student_id:string;student_number:string;first_name:string;last_name:string;campus_name:string|null;state:string;action:string|null;recorded_at:string|null};
+const oversightStates=['CAMPUS','BUS_INBOUND','BUS_OUTBOUND','GUARDIAN','UNKNOWN'];
+const supervised=(r:SupervisionRow)=>['CAMPUS','BUS_INBOUND','BUS_OUTBOUND'].includes(r.state);
+export function StudentSupervisionDashboard(){
+ const [rows,setRows]=useState<SupervisionRow[]|null>(null),[updated,setUpdated]=useState(''),[error,setError]=useState(''),[filter,setFilter]=useState('ALL'),[search,setSearch]=useState(''),[refreshKey,setRefreshKey]=useState(0);
+ useEffect(()=>{
+  let cancelled=false;let running=false;
+  const refresh=async()=>{
+   if(running)return;running=true;
+   try{const r=await api('supervision','');if(!cancelled){setRows(r.students);setUpdated(r.updatedAt);setError('');}}
+   catch(e){if(!cancelled){setRows(null);setUpdated('');setError(e instanceof Error?e.message:'Unable to load supervision.');}}
+   finally{running=false;}
+  };
+  void refresh();const timer=window.setInterval(refresh,30000);
+  return()=>{cancelled=true;window.clearInterval(timer);};
+ },[refreshKey]);
+ const filtered=(rows||[]).filter(r=>(filter==='ALL'||(filter==='SUPERVISED'?supervised(r):r.state===filter))&&
+  [r.first_name,r.last_name,r.student_number,r.campus_name].join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+ const cards=[{key:'SUPERVISED',label:'Under school supervision',total:rows?.filter(supervised).length},...oversightStates.map(state=>({key:state,label:labels[state],total:rows?.filter(r=>r.state===state).length}))];
+ const timestamp=(value:string)=>new Date(value).toLocaleString('en-GB',{timeZone:'Africa/Monrovia'})+' GMT';
+ return <section className="space-y-5">
+  <div className="rounded-2xl bg-slate-950 p-5 text-white"><p className="text-xs font-bold tracking-widest text-blue-200">STUDENT SAFETY &amp; GUARDIAN CONNECT</p><h2 className="mt-2 text-2xl font-bold">Student supervision dashboard</h2><p className="mt-2 text-sm text-slate-200">Monitor the latest verified QR ID event for each student. Recorded custody status is not GPS tracking or proof of current physical presence.</p></div>
+  {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">{error} No current counts are available.</p>}
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map(card=><button type="button" key={card.key} onClick={()=>setFilter(card.key)} aria-pressed={filter===card.key} className={'rounded-xl border bg-white p-4 text-left '+(filter===card.key?'border-blue-700 ring-2 ring-blue-200':'border-slate-200')}><p className="text-sm text-slate-600">{card.label}</p><p className="mt-1 text-3xl font-bold text-slate-950">{card.total??'—'}</p></button>)}</div>
+  <div className="space-y-4 rounded-2xl border bg-white p-4 sm:p-5">
+   <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Student roster</h3><p className="text-xs text-slate-600">{updated?'Last refreshed: '+timestamp(updated):'Awaiting verified data'} · refreshes every 30 seconds</p></div><button type="button" className="rounded-lg border px-4 py-2 text-sm font-semibold" onClick={()=>setRefreshKey(k=>k+1)}>Refresh supervision</button></div>
+   <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Search students<input className={field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, ID or campus"/></label><label className="text-sm font-semibold">Supervision status<select className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="ALL">All students</option><option value="SUPERVISED">Under school supervision</option>{oversightStates.map(state=><option key={state} value={state}>{labels[state]}</option>)}</select></label></div>
+   {rows===null?<p className="text-sm text-slate-600">{error?'Unable to display roster. Refresh to retry.':'Loading supervision data…'}</p>:<><p className="text-sm text-slate-600">{filtered.length} of {rows.length} students</p><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b bg-slate-50"><tr>{['Student','Campus','Last recorded status','Last verified event','Recorded time (GMT)'].map(h=><th scope="col" className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(r=><tr key={r.student_id} className="border-b"><td className="p-3"><strong>{r.first_name} {r.last_name}</strong><div className="text-xs text-slate-600">{r.student_number}</div></td><td className="p-3">{r.campus_name||'Unassigned'}</td><td className="p-3"><span className={'inline-block rounded-full px-2 py-1 text-xs font-semibold '+(supervised(r)?'bg-emerald-100 text-emerald-900':r.state==='GUARDIAN'?'bg-blue-100 text-blue-900':'bg-slate-100 text-slate-700')}>{labels[r.state]||r.state}</span></td><td className="p-3">{r.action?labels[r.action]||r.action:'—'}</td><td className="p-3 whitespace-nowrap">{r.recorded_at?timestamp(r.recorded_at):'No verified scan'}</td></tr>)}</tbody></table></div>{filtered.length===0&&<p className="py-4 text-sm text-slate-600">No students match this filter.</p>}</>}
+   <p className="text-xs text-slate-600">Older open supervision records remain visible until a verified handoff or release is recorded; check unusual or outdated entries with the responsible staff.</p>
+  </div>
+ </section>;
+}
